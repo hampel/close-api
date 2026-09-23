@@ -77,6 +77,33 @@ one is a design decision, not a refactor — see DESIGN.md for why.
   a shape. DESIGN.md's closing section lists this and the other questions a live call would settle;
   an empty organization raises none of them.
 
+## What consumers pin, and what that costs to change
+
+Some of this package's behaviour is contract rather than implementation detail, because a
+consumer has written a test against it. Changing any of the following breaks that test, whatever
+semver says about the signature:
+
+- **An empty body on a 2xx raises `DecodeException`** — except `204` and `304`. A wrapper relies
+  on this to make a test fake answering with a bare 200 fail loudly rather than look like an
+  empty result.
+- **`Transport::lastRateLimit()`**, and one `Transport` per set of credentials, so the reading
+  belongs to that account rather than to the process.
+- **`DefaultRetryPolicy` retries a 429 for any method, and a 5xx or connection failure only for
+  idempotent ones.** The asymmetry is the behaviour, not an internal detail.
+- **The `Sleeper` seam**, which is how a consumer puts retries under a fake clock.
+- **`NoRetryPolicy`**, which is how a queue worker declines to sleep inside the request.
+- **`ResponseException::fieldErrors()` reading `field-errors`**, and `Transport::message()`
+  folding those into the message. Close's shape here is Close's to change; what this package
+  promises is that a validation failure's text reaches the caller rather than being replaced by
+  the status line.
+
+**`Transport`'s constructor takes two required arguments and nothing else.** Everything after
+`$auth` and `$httpClient` has a default. Adding a required parameter breaks every consumer
+constructing a `Transport` directly, which is what anyone needing a non-default base URI has to
+do — `Close::withKey()` does not take one.
+
+`hampel/close-api-laravel` pins all of the above.
+
 ## The harness
 
 `harness/` holds `hampel/rig` exercises that drive the real API. They are not tests: they assert
